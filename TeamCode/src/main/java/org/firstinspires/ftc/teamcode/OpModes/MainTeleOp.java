@@ -95,7 +95,7 @@ public class MainTeleOp extends CommandOpMode {
 //        driver.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)
 //                .whenPressed(() -> robot.shooterMotor.setVelocity(0));
         operator.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)
-                .whenPressed(robot.shooter.setVelocityRpmCommand(3000))
+                .whenPressed(robot.shooter.setVelocityRpmCommand(3150))
                 .whenReleased(robot.shooter.setVelocityRpmCommand(0));
 
         operator.getGamepadButton(GamepadKeys.Button.RIGHT_BUMPER)

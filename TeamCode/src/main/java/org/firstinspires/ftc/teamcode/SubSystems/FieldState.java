@@ -28,6 +28,9 @@ public class FieldState {
     private HiveState redHiveState = HiveState.STARTING;
     private HiveState blueHiveState = HiveState.STARTING;
 
+    public double redAproxAngle;
+    public double blueAproxAngle;
+
     private int estimatedRedTips = 0;
     private int estimatedBlueTips = 0;
 

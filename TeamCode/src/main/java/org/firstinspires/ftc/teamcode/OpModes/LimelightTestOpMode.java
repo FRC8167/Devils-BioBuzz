@@ -11,6 +11,7 @@ import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot.Robot;
+import org.firstinspires.ftc.teamcode.SubSystems.FieldState;
 
 @TeleOp(name="LimelightTestOpMode", group="Testing")
 public class LimelightTestOpMode extends CommandOpMode {
@@ -78,6 +79,8 @@ public class LimelightTestOpMode extends CommandOpMode {
             telemetry.addData("LimeVision", "Not available");
         }
 
+        telemetry.addData("RedAng", FieldState.getInstance().redAproxAngle);
+        telemetry.addData("BlueAng", FieldState.getInstance().blueAproxAngle);
         // Display Follower Telemetry
         telemetry.addLine();
         telemetry.addLine("Follower Telemetry");

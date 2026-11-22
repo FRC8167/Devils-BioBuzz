@@ -22,31 +22,34 @@ public class TeleOpTest extends LinearOpMode {
 
         Motor1D motor = new Motor1D(
                 hardwareMap.get(DcMotorEx.class, "Shooter"),
-                Motor1D.Mode.VELOCITY_BASED,
+                Motor1D.Mode.POWER_BASED,
                 DefaultMotorInfo.GOBILDA_6000RPM
         );
-        motor.setVelocityPIDFCoefficients(ConfigurableConstants.getPidfCoefficients());
+//        motor.setVelocityPIDFCoefficients(ConfigurableConstants.getPidfCoefficients());
 
         int targetRPM = 0;
 
         waitForStart();
 
         while (opModeIsActive()) {
-            if (gamepad1.yWasPressed())
-                targetRPM += 100;
-            else if (gamepad1.aWasPressed())
-                targetRPM -= 100;
-            else if (gamepad1.bWasPressed())
-                targetRPM += 10;
-            else if (gamepad1.xWasPressed())
-                targetRPM  -= 10;
+//            if (gamepad1.yWasPressed())
+//                targetRPM += 100;
+//            else if (gamepad1.aWasPressed())
+//                targetRPM -= 100;
+//            else if (gamepad1.bWasPressed())
+//                targetRPM += 10;
+//            else if (gamepad1.xWasPressed())
+//                targetRPM  -= 10;
+//
+//            motor.setVelocity(targetRPM);
+//
+//            if (ConfigurableConstants.updatePIDFCoefficients())
+//                motor.setVelocityPIDFCoefficients(ConfigurableConstants.getPidfCoefficients());
+            motor.setRawPower(-gamepad2.right_stick_y);
 
-            motor.setVelocity(targetRPM);
-
-            if (ConfigurableConstants.updatePIDFCoefficients())
-                motor.setVelocityPIDFCoefficients(ConfigurableConstants.getPidfCoefficients());
-            telemetry.addData("Target RPM", targetRPM);
+//            telemetry.addData("Target RPM", targetRPM);
             telemetry.addData("Actual RPM", motor.getVelocityRPM());
+            telemetry.addData("CPS Vel", motor.getVelocity());
             telemetry.update();
         }
 

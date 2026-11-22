@@ -96,29 +96,36 @@ public class HiveVisionProcessor {
 
         for (LLResultTypes.FiducialResult f : result.getFiducialResults()) {
             HiveConfig cfg = tagMap.get(f.getFiducialId());
-            if (cfg == null) continue;
+//            if (cfg == null) continue;
 
 //            double rawPitch = f.getTargetPoseRobotSpace().getOrientation().getPitch();
-            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z - PIVOT_HEIGHT;
+            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT;
             double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
             double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
 
             double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
             //TODO: Continue editing
 
-            if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
-                if (cfg.color == HiveColor.RED) {
-                    redVisibleTags.add(f);
-                    redNormalizedAngles.add(normalizedAngle);
-                } else {
-                    blueVisibleTags.add(f);
-                    blueNormalizedAngles.add(normalizedAngle);
-                }
-            }
+//            if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
+//                if (cfg.color == HiveColor.RED) {
+//                    redVisibleTags.add(f);
+//                    redNormalizedAngles.add(normalizedAngle);
+//                } else {
+//                    blueVisibleTags.add(f);
+//                    blueNormalizedAngles.add(normalizedAngle);
+//                }
+//            }
+            blueNormalizedAngles.add(normalizedAngle);
         }
 
         double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
         double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+//
+//        FieldState.getInstance().blueAproxAngle = blueAvgAngle;
+//        FieldState.getInstance().redAproxAngle = redAvgAngle;
+
+        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
+        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
 
         if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
         if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));

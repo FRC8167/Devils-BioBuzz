@@ -20,12 +20,21 @@ public class Shooter extends SubsystemBase {
                 DefaultMotorInfo.GOBILDA_6000RPM
         );
 //        shooterMotor.setVelocityPIDFCoefficients(1.5,0,0,5);
+
+        //2500cps
         shooterMotor.setVelocityPIDFCoefficients(
-                1.17911653523,
-                0.117911653523,
+                1.31068,
+                0.131068,
                 0,
-                11.7911653523
+                13.1068
         );
+
+//        shooterMotor.setVelocityPIDFCoefficients(
+//                1.17911653523,
+//                0.117911653523,
+//                0,
+//                11.7911653523
+//        );
         register();
     }
 
