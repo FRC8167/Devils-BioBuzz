@@ -15,6 +15,8 @@ import java.util.Objects;
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveColor;
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveState;
 
+import org.firstinspires.ftc.teamcode.Cogintilities.EricsEgregiousException;
+
 /**
  * IMU-independent 3D Vision Tracking Processor designed for FTC Into The Deep / BIOBUZZ.
  * Calculates absolute field pose, tracks Hive States, updates FieldState singleton,
@@ -94,19 +96,23 @@ public class HiveVisionProcessor {
         List<Double> redNormalizedAngles = new ArrayList<>();
         List<Double> blueNormalizedAngles = new ArrayList<>();
 
-        for (LLResultTypes.FiducialResult f : result.getFiducialResults()) {
+        List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
+
+        for (LLResultTypes.FiducialResult f : fiducialResults) {
             HiveConfig cfg = tagMap.get(f.getFiducialId());
 //            if (cfg == null) continue;
 
 //            double rawPitch = f.getTargetPoseRobotSpace().getOrientation().getPitch();
-            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT;
+            double heightAbovePivot = -f.getTargetPoseRobotSpace().getPosition().y*METERS_TO_INCHES - PIVOT_HEIGHT;
+//            throw new EricsEgregiousException(String.valueOf(heightAbovePivot));
             double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
-            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
-
-            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
-            //TODO: Continue editing
-
-//            if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
+//            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
+//
+//            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
+//            //TODO: Continue editing
+//
+//            if (true) { //Don't know why its [-60,60]
+////                if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
 //                if (cfg.color == HiveColor.RED) {
 //                    redVisibleTags.add(f);
 //                    redNormalizedAngles.add(normalizedAngle);
@@ -115,26 +121,26 @@ public class HiveVisionProcessor {
 //                    blueNormalizedAngles.add(normalizedAngle);
 //                }
 //            }
-            blueNormalizedAngles.add(normalizedAngle);
+//            blueNormalizedAngles.add(normalizedAngle);
         }
-
-        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
-        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
 //
-//        FieldState.getInstance().blueAproxAngle = blueAvgAngle;
+//        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+//        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+//
+//        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
 //        FieldState.getInstance().redAproxAngle = redAvgAngle;
-
-        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
-        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
-
-        if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
-        if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
-
-        if (redVisibleTags.size() >= 2) {
-            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-        } else if (blueVisibleTags.size() >= 2) {
-            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-        }
+//
+////        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
+////        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
+//
+//        if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
+//        if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
+//
+//        if (redVisibleTags.size() >= 2) {
+//            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+//        } else if (blueVisibleTags.size() >= 2) {
+//            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+//        }
     }
 
     private void updateRedState(HiveState newState) {
