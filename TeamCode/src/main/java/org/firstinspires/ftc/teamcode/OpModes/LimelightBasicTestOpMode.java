@@ -75,10 +75,12 @@ public class LimelightBasicTestOpMode extends CommandOpMode {
         // Update Limelight vision processing & hive tracking
 
         LLResult result = robot.limeVision.getResult();
-
-        List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
-        if (fiducialResults != null && !fiducialResults.isEmpty())
-            telemetry.addData("Pose", fiducialResults.get(0).getTargetPoseRobotSpace().toString());
+        if (result != null) {
+            List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
+            if (fiducialResults != null && !fiducialResults.isEmpty())
+                for (LLResultTypes.FiducialResult fiducialResult : fiducialResults)
+                    telemetry.addData(String.valueOf(fiducialResult.getFiducialId()), fiducialResult.getTargetPoseRobotSpace().getPosition().z);
+        }
 
 //        telemetry.addData("fiducials", fiducialResults);
 //        telemetry.addData("result", result);

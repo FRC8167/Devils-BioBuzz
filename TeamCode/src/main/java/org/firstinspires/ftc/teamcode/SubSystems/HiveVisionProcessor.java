@@ -91,56 +91,107 @@ public class HiveVisionProcessor {
     public void updateGlobalTracking(LLResult result) {
         if (result == null || !result.isValid() || result.getFiducialResults() == null) return;
 
-        List<LLResultTypes.FiducialResult> redVisibleTags = new ArrayList<>();
-        List<LLResultTypes.FiducialResult> blueVisibleTags = new ArrayList<>();
-        List<Double> redNormalizedAngles = new ArrayList<>();
-        List<Double> blueNormalizedAngles = new ArrayList<>();
+        List<LLResultTypes.FiducialResult> redNorthVisibleTags = new ArrayList<>();
+        List<LLResultTypes.FiducialResult> redSouthVisibleTags = new ArrayList<>();
+        List<LLResultTypes.FiducialResult> blueNorthVisibleTags = new ArrayList<>();
+        List<LLResultTypes.FiducialResult> blueSouthVisibleTags = new ArrayList<>();
+//        List<Double> redNormalizedAngles = new ArrayList<>();
+//        List<Double> blueNormalizedAngles = new ArrayList<>();
 
         List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
 
         for (LLResultTypes.FiducialResult f : fiducialResults) {
             HiveConfig cfg = tagMap.get(f.getFiducialId());
-//            if (cfg == null) continue;
+            if (cfg == null) continue;
 
-//            double rawPitch = f.getTargetPoseRobotSpace().getOrientation().getPitch();
-            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT; //THE TAG SIZE!!!!
-//            throw new EricsEgregiousException(String.valueOf(heightAbovePivot));
-            double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
-            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
+
+            if (cfg.color == HiveColor.RED) {
+                if (cfg.isOppositeFace)
+                    redNorthVisibleTags.add(f);
+                else redSouthVisibleTags.add(f);
+            } else {
+                if (cfg.isOppositeFace)
+                    blueSouthVisibleTags.add(f);
+                else blueNorthVisibleTags.add(f);
+            }
+//            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT; //THE TAG SIZE!!!!
 //
-            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
+//            double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
+//            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
+//
+//            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
             //TODO: Continue editing
 
-            if (true) { //Don't know why its [-60,60]
-//                if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
-                if (cfg.color == HiveColor.RED) {
-                    redVisibleTags.add(f);
-                    redNormalizedAngles.add(normalizedAngle);
-                } else {
-                    blueVisibleTags.add(f);
-                    blueNormalizedAngles.add(normalizedAngle);
-                }
-            }
-            blueNormalizedAngles.add(normalizedAngle);
+//            if (true) { //Don't know why its [-60,60]
+//            if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
+//                if (cfg.color == HiveColor.RED) {
+//                    redVisibleTags.add(f);
+//                    redNormalizedAngles.add(normalizedAngle);
+//                } else {
+//                    blueVisibleTags.add(f);
+//                    blueNormalizedAngles.add(normalizedAngle);
+//                }
+//            }
         }
 
-        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
-        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+//        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+//        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
 
-        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0); //TODO: Confirm fix and correct
+        double redAvgAngle;
+        double blueAvgAngle;
+
+        if (redNorthVisibleTags.size() >= 2) {
+            redAvgAngle = -calculateHiveAngle(
+                    redNorthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
+//                    redNorthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
+            );
+            calculatePoseFromShaft(redNorthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+        } else if (redSouthVisibleTags.size() >= 2) {
+            redAvgAngle = calculateHiveAngle(
+                    redSouthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
+//                    redSouthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
+            );
+            calculatePoseFromShaft(redSouthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+        } else redAvgAngle = Double.NaN;
+
+        //TODO: Optimize this awful crap
+        if (blueNorthVisibleTags.size() >= 2) {
+            blueAvgAngle = calculateHiveAngle(
+                    blueNorthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
+//                    blueNorthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
+            );
+            calculatePoseFromShaft(blueNorthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+        } else if (blueSouthVisibleTags.size() >= 2) {
+            blueAvgAngle = -calculateHiveAngle(
+                    blueSouthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
+//                    blueSouthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
+            );
+            calculatePoseFromShaft(blueSouthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+        } else blueAvgAngle = Double.NaN;
+
+
+        FieldState.getInstance().blueAproxAngle = blueAvgAngle;
         FieldState.getInstance().redAproxAngle = redAvgAngle;
 
 //        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
 //        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
 
+
         if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
         if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
 
-        if (redVisibleTags.size() >= 2) {
-            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-        } else if (blueVisibleTags.size() >= 2) {
-            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-        }
+        //Note: This is a cheap fix
+//        if (redVisibleTags.size() >= 2) {
+//            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+//        } else if (blueVisibleTags.size() >= 2) {
+//            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+//        }
+    }
+
+    private double calculateHiveAngle(double zHeightM) {
+        double heightAbovePivot = zHeightM*METERS_TO_INCHES - PIVOT_HEIGHT;
+        double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
+        return tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG; //Hive Angle
     }
 
     private void updateRedState(HiveState newState) {
