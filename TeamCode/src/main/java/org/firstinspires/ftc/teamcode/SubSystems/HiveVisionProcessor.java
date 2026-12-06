@@ -103,44 +103,44 @@ public class HiveVisionProcessor {
 //            if (cfg == null) continue;
 
 //            double rawPitch = f.getTargetPoseRobotSpace().getOrientation().getPitch();
-            double heightAbovePivot = -f.getTargetPoseRobotSpace().getPosition().y*METERS_TO_INCHES - PIVOT_HEIGHT;
+            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT; //THE TAG SIZE!!!!
 //            throw new EricsEgregiousException(String.valueOf(heightAbovePivot));
             double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
-//            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
+            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
 //
-//            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
-//            //TODO: Continue editing
-//
-//            if (true) { //Don't know why its [-60,60]
-////                if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
-//                if (cfg.color == HiveColor.RED) {
-//                    redVisibleTags.add(f);
-//                    redNormalizedAngles.add(normalizedAngle);
-//                } else {
-//                    blueVisibleTags.add(f);
-//                    blueNormalizedAngles.add(normalizedAngle);
-//                }
-//            }
-//            blueNormalizedAngles.add(normalizedAngle);
+            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
+            //TODO: Continue editing
+
+            if (true) { //Don't know why its [-60,60]
+//                if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
+                if (cfg.color == HiveColor.RED) {
+                    redVisibleTags.add(f);
+                    redNormalizedAngles.add(normalizedAngle);
+                } else {
+                    blueVisibleTags.add(f);
+                    blueNormalizedAngles.add(normalizedAngle);
+                }
+            }
+            blueNormalizedAngles.add(normalizedAngle);
         }
-//
-//        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
-//        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
-//
+
+        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+
+        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0); //TODO: Confirm fix and correct
+        FieldState.getInstance().redAproxAngle = redAvgAngle;
+
 //        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
-//        FieldState.getInstance().redAproxAngle = redAvgAngle;
-//
-////        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
-////        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
-//
-//        if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
-//        if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
-//
-//        if (redVisibleTags.size() >= 2) {
-//            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-//        } else if (blueVisibleTags.size() >= 2) {
-//            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-//        }
+//        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
+
+        if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
+        if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
+
+        if (redVisibleTags.size() >= 2) {
+            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+        } else if (blueVisibleTags.size() >= 2) {
+            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+        }
     }
 
     private void updateRedState(HiveState newState) {
