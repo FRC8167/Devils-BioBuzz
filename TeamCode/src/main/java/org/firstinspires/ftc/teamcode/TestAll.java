@@ -22,16 +22,18 @@ public class TestAll extends LinearOpMode {
     private enum IntakeState {
         FORWARD,
         REVERSE,
-        STOPPED
+        STOPPED,
+        SLOWFORWARD
     }
 
     private IntakeState currentMode = IntakeState.STOPPED;
 
     private TelemetryManager panelsTelemetry = PanelsTelemetry.INSTANCE.getTelemetry();
-    public static double kP = 0.0;
-    public static double kI = 0.0;
-    public static double kD = 0.0;
-    public static double kF = 0.0;
+    public static double kP = 1.31068;//2
+    public static double kI = 0.131068;//0
+    public static double kD = 0.0;//0
+    public static double kF = 13.1068;//13
+    boolean pollenShooterHasAlerted = false;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -42,13 +44,15 @@ public class TestAll extends LinearOpMode {
 //        double speed = 1;
 
         Servo pollenGate = hardwareMap.get(Servo.class, "pollenGate");
-        pollenGate.setPosition(0.4);
-        // nectarGate = hardwareMap.get(Servo.class, "nectarGate");
+        Servo nectarGate = hardwareMap.get(Servo.class, "nectarGate");
+        pollenGate.setPosition(0.3);
+        nectarGate.setPosition(0.4);
 
         //Intake
         DcMotorEx intakeMotor = hardwareMap.get(DcMotorEx.class, "intake");
         intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        double fSpeed = 0.8;
+        double fSpeed = 0.7;
+        double slowSpeed = 0.6;
         double rSpeed = -0.5;
         double noSpeed = 0.0;
         intakeMotor.setPower(0);
@@ -58,28 +62,33 @@ public class TestAll extends LinearOpMode {
         DcMotorEx pollenShooterMotor = hardwareMap.get(DcMotorEx.class, "pollenShooter");
         nectarShooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         nectarShooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        nectarShooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+//        nectarShooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         nectarShooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+//        nectarShooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        nectarShooterMotor.setVelocityPIDFCoefficients(kP, kI, kD, kF);
+
 
 
         pollenShooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         pollenShooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-        pollenShooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+//        pollenShooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         pollenShooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-
+//        pollenShooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+//
 
 //        pollenShooterMotor.setVelocityPIDFCoefficients(2, 0.5, 0, 13);
 //        nectarShooterMotor.setVelocityPIDFCoefficients(2, 0.5, 0, 13);
         double lastP = kP, lastI = kI, lastD = kD, lastF = kF;
         pollenShooterMotor.setVelocityPIDFCoefficients(kP, kI, kD, kF);
-        nectarShooterMotor.setVelocityPIDFCoefficients(2, 0, 0, 13);
+//        nectarShooterMotor.setVelocityPIDFCoefficients(2, 0, 0, 13);
 
 
         pollenShooterMotor.setPower(0);
         nectarShooterMotor.setPower(0);
         double pollenRPM = 0;
         double nectarRPM = 0;
-        double targetPollenRPM = 3000;
+        double targetPollenRPM = 3400;
+        double pollenReadyVelocity = targetPollenRPM*28/60;
         double targetNectarRPM = 3000;
 
 
@@ -116,24 +125,38 @@ public class TestAll extends LinearOpMode {
 //            if (gamepad2.rightTriggerWasReleased()) {
 //                nectarGate.setPosition(0.0);
 //            }
-            if (kP != lastP || kI != lastI || kD != lastD || kF != lastF) {
-                pollenShooterMotor.setVelocityPIDFCoefficients(kP, kI, kD, kF);
-                lastP = kP;
-                lastI = kI;
-                lastD = kD;
-                lastF = kF;
-            }
+
+//            pollenShooterMotor.setVelocityPIDFCoefficients(kP, kI, kD, kF);
+
+
+            //For testing raw power
+
 
             if (gamepad2.backWasPressed()) {
                 pollenGate.setPosition(0.0);
             } if (gamepad2.backWasReleased()) {
-                pollenGate.setPosition(0.4);
+                pollenGate.setPosition(0.3);
             }
+
+            if (gamepad2.startWasPressed()) {
+                nectarGate.setPosition(0.0);
+            } if (gamepad2.startWasReleased()) {
+                nectarGate.setPosition(0.4);
+            }
+
             if (gamepad2.aWasPressed()) {
                 if (currentMode == IntakeState.FORWARD) {
                     currentMode = IntakeState.STOPPED; // If already running forward, stop it
                 } else {
                     currentMode = IntakeState.FORWARD; // Otherwise, turn it forward
+                }
+            }
+
+            else if (gamepad2.yWasPressed()) {
+                if (currentMode == IntakeState.SLOWFORWARD) {
+                    currentMode = IntakeState.STOPPED; // If already running forward, stop it
+                } else {
+                    currentMode = IntakeState.SLOWFORWARD; // Otherwise, turn it forward
                 }
             }
             else if (gamepad2.bWasPressed()) {
@@ -146,25 +169,43 @@ public class TestAll extends LinearOpMode {
 
             double maxRPM = 5500; // capped below 6000 RPM max
 
-            if (gamepad2.rightBumperWasPressed()) {
-                pollenRPM = Math.min(maxRPM, pollenRPM + 500);
-                pollenShooterMotor.setVelocity(pollenRPM / 60.0 * 28.0);
-            }
-
             if (gamepad2.leftBumperWasPressed()) {
-                pollenRPM = Math.max(0, pollenRPM - 500);
-                pollenShooterMotor.setVelocity(pollenRPM / 60.0 * 28.0);
-            }
+//                pollenShooterMotor.setPower(1.0);
+                pollenShooterMotor.setVelocity(targetPollenRPM / 60.0 * 28.0);
+                pollenRPM = targetPollenRPM;
+//                if (Math.abs(pollenShooterMotor.getVelocity()) >= 3000) {
+//                    telemetry.speak("Ready");
+                    //gamepad2.rumble(200);
+//                    pollenShooterHasAlerted = true;
+                }
+             //else {
+//                pollenShooterMotor.setPower(0);
+//                pollenShooterHasAlerted = false; // Reset when you stop spinning
+//            }
 
-            if (gamepad2.dpadUpWasPressed()) {
-                nectarRPM = Math.min(maxRPM, nectarRPM + 500);
-                nectarShooterMotor.setVelocity(nectarRPM / 60.0 * 28.0);
-            }
+//                pollenRPM = Math.min(maxRPM, pollenRPM + 500);
+//                pollenShooterMotor.setVelocity(pollenRPM * 28.0);
 
-            if (gamepad2.dpadDownWasPressed()) {
-                nectarRPM = Math.max(0, nectarRPM - 500);
-                nectarShooterMotor.setVelocity(nectarRPM / 60.0 * 28.0);
+
+            if (gamepad2.rightBumperWasPressed()) {
+//                nectarShooterMotor.setPower(1.0);
+                nectarShooterMotor.setVelocity(targetNectarRPM / 60.0 * 28.0);
+                nectarRPM = targetNectarRPM;
+//                pollenRPM = Math.max(0, pollenRPM - 500);
+//                pollenShooterMotor.setVelocity(pollenRPM * 28.0);
             }
+//
+//            if (gamepad2.dpadUpWasPressed()) {
+//                nectarShooterMotor.setPower(0.82);
+
+//                nectarRPM = Math.min(maxRPM, nectarRPM + 500);
+//                nectarShooterMotor.setVelocity(nectarRPM / 60.0 * 28.0);
+//            }
+
+//            if (gamepad2.dpadDownWasPressed()) {
+//                nectarRPM = Math.max(0, nectarRPM - 500);
+//                nectarShooterMotor.setVelocity(nectarRPM / 60.0 * 28.0);
+//            }
 
             if (gamepad2.xWasPressed()) {
                 pollenRPM = 0;
@@ -173,12 +214,14 @@ public class TestAll extends LinearOpMode {
                 nectarShooterMotor.setVelocity(0);
             }
 
-
+//            double actualRPM = pollenShooterMotor.getVelocity() / 28.0 * 60.0;
+//            telemetry.addData("Open Loop RPM", actualRPM);
             telemetry.addData("Pollen Target RPM", pollenRPM);
             telemetry.addData("Pollen Actual RPM", pollenShooterMotor.getVelocity() / 28.0 * 60.0);
             telemetry.addData("Encoder counts:  ", pollenShooterMotor.getCurrentPosition());
             telemetry.addData("Nectar Target RPM", nectarRPM);
             telemetry.addData("Nectar Actual RPM", nectarShooterMotor.getVelocity() / 28.0 * 60.0);
+            telemetry.addData("kF:  ", kF);
             telemetry.update();
             double drive = -gamepad1.left_stick_y;
             double strafe = gamepad1.left_stick_x * 1.1;
@@ -197,7 +240,11 @@ public class TestAll extends LinearOpMode {
             // Set the speeds to set the speeds according to the state
             if (currentMode == IntakeState.FORWARD) {
                 intakeMotor.setPower(fSpeed);
-            } else if (currentMode == IntakeState.REVERSE) {
+            }
+            else if (currentMode == IntakeState.SLOWFORWARD){
+                intakeMotor.setPower(slowSpeed);
+            }
+            else if (currentMode == IntakeState.REVERSE) {
                 intakeMotor.setPower(rSpeed);
             } else {
                 intakeMotor.setPower(noSpeed);
@@ -213,7 +260,9 @@ public class TestAll extends LinearOpMode {
             panelsTelemetry.addData("Pollen Target RPM", pollenRPM);
             panelsTelemetry.addData("Pollen Actual RPM", pollenShooterMotor.getVelocity() / 28.0 * 60.0);
             panelsTelemetry.update();
-
         }
+
     }
-}
+    }
+
+
