@@ -83,13 +83,17 @@ public class MainTeleOp extends CommandOpMode {
                 .whenPressed(robot.intake.setPowerInstantCommand(-0.2))
                 .whenReleased(robot.intake.setPowerInstantCommand(0));
 
-        operator.getGamepadButton(GamepadKeys.Button.DPAD_UP)
-                .whenPressed(robot.intake.setPowerInstantCommand(1))
-                .whenReleased(robot.intake.setPowerInstantCommand(0));
-        operator.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
-                .whenPressed(robot.intake.setPowerInstantCommand(-1))
-                .whenReleased(robot.intake.setPowerInstantCommand(0));
+//        operator.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+//                .whenPressed(robot.intake.setPowerInstantCommand(1))
+//                .whenReleased(robot.intake.setPowerInstantCommand(0));
+//        operator.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+//                .whenPressed(robot.intake.setPowerInstantCommand(-1))
+//                .whenReleased(robot.intake.setPowerInstantCommand(0));
 
+        operator.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+                .whenPressed(robot.ramp.setPositionInstantCommand(0.8));
+        operator.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+                .whenPressed(robot.ramp.setPositionInstantCommand(0.55));
 //        driver.getGamepadButton(GamepadKeys.Button.RIGHT_BUMPER)
 //                .whenPressed(() -> robot.shooterMotor.setVelocity(4000));
 //        driver.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)

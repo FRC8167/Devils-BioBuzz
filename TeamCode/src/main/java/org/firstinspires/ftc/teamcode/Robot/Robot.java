@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.SubSystems.Gate;
 import org.firstinspires.ftc.teamcode.SubSystems.Intake;
 import org.firstinspires.ftc.teamcode.SubSystems.LimeVision;
 import org.firstinspires.ftc.teamcode.SubSystems.MecanumDrive;
+import org.firstinspires.ftc.teamcode.SubSystems.Ramp;
 import org.firstinspires.ftc.teamcode.SubSystems.Shooter;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
@@ -56,6 +57,7 @@ public class Robot extends com.seattlesolvers.solverslib.command.Robot {
     public Intake intake;
     public Shooter shooter;
     public Gate gate;
+    public Ramp ramp;
     public LimeVision limeVision;
 
     public void init(HardwareMap hardwareMap, OpModeType opModeType, Pose startPose) throws InterruptedException {
@@ -82,6 +84,7 @@ public class Robot extends com.seattlesolvers.solverslib.command.Robot {
         intake       = new Intake(hardwareMap.get(DcMotorEx.class, "Intake"));
         shooter      = new Shooter(hardwareMap.get(DcMotorEx.class, "Shooter"));
         gate         = new Gate(hardwareMap.get(Servo.class, "DropServo"));
+        ramp         = new Ramp(hardwareMap.get(Servo.class, "RampServo"));
 
         // Initialize LimeVision subsystem safely
         try {
