@@ -28,12 +28,12 @@ public class TestAuto extends CommandOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
     // Poses
-    private final Pose startPose = poseFactory.of(54.5, 9.92126, 90);
+    private final Pose startPose = poseFactory.of(60, 9.92126, 90);
 
 //    private final Pose scorePose = poseFactory.of(48, 48, 90);
     private final Pose controlPose1 = poseFactory.of(60, 24, 90);
     private final Pose controlPose2 = poseFactory.of(24, 24, 90);
-    private final Pose parkPose = poseFactory.of(12, 96, 90);
+    private final Pose parkPose = poseFactory.of(16, 96, 90);
 
 //    private Path startToScore() {
 //        return Paths.line(startPose, scorePose).linear(startPose, scorePose);

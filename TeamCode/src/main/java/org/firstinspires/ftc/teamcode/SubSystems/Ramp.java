@@ -14,7 +14,7 @@ public class Ramp extends SubsystemBase {
 
 
     public Ramp(Servo servo) {
-        gateServo = new Servo1D(servo, 0.55, 0.55, 0.8, true);
+        gateServo = new Servo1D(servo, 0.52, 0.52, 0.79, true); //was .8 and .55
         register();
     }
 
@@ -31,10 +31,10 @@ public class Ramp extends SubsystemBase {
     public InstantCommand toggleInstantCommand() {
         return new InstantCommand(
                 () -> {
-                    if (gateServo.servoPos() == 0.55) {//TODO: Make constant
-                        gateServo.setPosition(0.8);
-                    } else if (gateServo.servoPos() == 0.8) {
-                        gateServo.setPosition(0.55);
+                    if (gateServo.servoPos() == 0.52) {//TODO: Make constant
+                        gateServo.setPosition(0.79);
+                    } else if (gateServo.servoPos() == 0.79) {
+                        gateServo.setPosition(0.52);
                     }
                 }
         );

@@ -31,14 +31,14 @@ public class TestAuto2 extends CommandOpMode {
     private final Pose startPose = poseFactory.of(60, 144-9.92126, -90);
 
 //    private final Pose scorePose = poseFactory.of(48, 48, 90);
-    private final Pose controlPose1 = poseFactory.of(60, 144-24, -90);
+    private final Pose controlPose1 = poseFactory.of(64, 144-24, -90);//60
 //    private final Pose controlPose2 = poseFactory.of(24, 24, 90);
-    private final Pose parkPose = poseFactory.of(12, 96+30, 0);
+    private final Pose parkPose = poseFactory.of(16, 96+30, 0);
 
 //    private Path startToScore() {
 //        return Paths.line(startPose, scorePose).linear(startPose, scorePose);
 //    }
-    private Path park(){
+    private Path park() {
         return Paths.curve(startPose, controlPose1, parkPose).linear(startPose, parkPose);
     }
 
