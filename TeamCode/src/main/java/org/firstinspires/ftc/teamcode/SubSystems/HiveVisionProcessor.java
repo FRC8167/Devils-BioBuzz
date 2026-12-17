@@ -15,10 +15,11 @@ import java.util.Objects;
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveColor;
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveState;
 
-import org.firstinspires.ftc.teamcode.Cogintilities.EricsEgregiousException;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.teamcode.Cogintilities.LimelightPoseConverter;
 
 /**
- * IMU-independent 3D Vision Tracking Processor designed for FTC Into The Deep / BIOBUZZ.
+ * IMU-independent 3D Vision Tracking Processor designed for FTC BIOBUZZ.
  * Calculates absolute field pose, tracks Hive States, updates FieldState singleton,
  * and updates a Pedro Pathing Follower using a bottom-left origin coordinate frame.
  */
@@ -38,6 +39,21 @@ public class HiveVisionProcessor {
         }
     }
 
+    /**
+     * Cache container for a single tag observation to prevent redundant 3D pose transformations.
+     */
+    private static class TagObservation {
+        public final LLResultTypes.FiducialResult rawResult;
+        public final HiveConfig config;
+        public final Pose3D robotPose;
+
+        public TagObservation(LLResultTypes.FiducialResult rawResult, HiveConfig config, Pose3D robotPose) {
+            this.rawResult = rawResult;
+            this.config = config;
+            this.robotPose = robotPose;
+        }
+    }
+
     private static final double METERS_TO_INCHES = 39.37007874015748;
     private static final double HIVE_SPACING_X = 25.5; // Center-to-center distance between Red and Blue shafts
     private static final double RED_SHAFT_FIELD_X = -(HIVE_SPACING_X / 2.0); // -12.75 in
@@ -45,11 +61,11 @@ public class HiveVisionProcessor {
     private static final double TOWER_FIELD_Y = 0.00;
     private static final double TOWER_SHAFT_FIELD_ANGLE_RAD = Math.PI / 2.0;  // Shafts run parallel to Y-Axis
 
-    private static final double HORIZONTAL_DISTANCE = 42.91/2 - 9.938 + 2.75;         // ~14.267 in
+    private static final double HORIZONTAL_DISTANCE = 42.91 / 2.0 - 9.938 + 2.75; // ~14.267 in
     private static final double PIVOT_HEIGHT        = 43.95;
     private static final double VERTICAL_DROP       = PIVOT_HEIGHT - 42.451532;     // ~1.498 in
 
-    private static final double HIVE_PIVOT_OFFSET_ANGLE_DEG = Math.toDegrees(Math.atan2(VERTICAL_DROP, HORIZONTAL_DISTANCE)); //~5.9958 deg
+    private static final double HIVE_PIVOT_OFFSET_ANGLE_DEG = Math.toDegrees(Math.atan2(VERTICAL_DROP, HORIZONTAL_DISTANCE)); // ~5.9958 deg
 
     private static final double TARGET_STATE_MAGNITUDE = 30.0;
     private static final double STATE_TOLERANCE = 8.0;
@@ -64,7 +80,6 @@ public class HiveVisionProcessor {
 
     public HiveVisionProcessor() {
         // --- RED HIVE CONFIGURATION (IDs 30-37) ---
-        //Note: Opposite was referring to the +y side (for some bs reason)
         tagMap.put(30, new HiveConfig(HiveColor.RED, false,  6.5, RED_SHAFT_FIELD_X));
         tagMap.put(31, new HiveConfig(HiveColor.RED, false,   2.75, RED_SHAFT_FIELD_X));
         tagMap.put(32, new HiveConfig(HiveColor.RED, false,  -2.75, RED_SHAFT_FIELD_X));
@@ -82,116 +97,131 @@ public class HiveVisionProcessor {
         tagMap.put(42, new HiveConfig(HiveColor.BLUE, false, 6.5, BLUE_SHAFT_FIELD_X));
         tagMap.put(43, new HiveConfig(HiveColor.BLUE, false,  2.75, BLUE_SHAFT_FIELD_X));
         tagMap.put(44, new HiveConfig(HiveColor.BLUE, false, -2.75, BLUE_SHAFT_FIELD_X));
-        tagMap.put(45, new HiveConfig(HiveColor.BLUE, false,-6.5, BLUE_SHAFT_FIELD_X));
+        tagMap.put(45, new HiveConfig(HiveColor.BLUE, false, -6.5, BLUE_SHAFT_FIELD_X));
     }
 
     /**
      * Call continuously in your loop to parse Limelight frames and refresh stored states and poses.
      */
     public void updateGlobalTracking(LLResult result) {
-        if (result == null || !result.isValid() || result.getFiducialResults() == null) return;
+        if (result == null || !result.isValid() || result.getFiducialResults() == null) {
+            hasValidPose = false;
+            return;
+        }
 
-        List<LLResultTypes.FiducialResult> redNorthVisibleTags = new ArrayList<>();
-        List<LLResultTypes.FiducialResult> redSouthVisibleTags = new ArrayList<>();
-        List<LLResultTypes.FiducialResult> blueNorthVisibleTags = new ArrayList<>();
-        List<LLResultTypes.FiducialResult> blueSouthVisibleTags = new ArrayList<>();
-//        List<Double> redNormalizedAngles = new ArrayList<>();
-//        List<Double> blueNormalizedAngles = new ArrayList<>();
+        List<TagObservation> redNorthVisibleTags = new ArrayList<>();
+        List<TagObservation> redSouthVisibleTags = new ArrayList<>();
+        List<TagObservation> blueNorthVisibleTags = new ArrayList<>();
+        List<TagObservation> blueSouthVisibleTags = new ArrayList<>();
 
         List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
 
+        // Single-pass transformation: convert each camera-space pose to robot space ONCE
         for (LLResultTypes.FiducialResult f : fiducialResults) {
             HiveConfig cfg = tagMap.get(f.getFiducialId());
             if (cfg == null) continue;
 
+            Pose3D robotPose = LimelightPoseConverter.toRobotSpace(f.getTargetPoseCameraSpace());
+            TagObservation obs = new TagObservation(f, cfg, robotPose);
 
             if (cfg.color == HiveColor.RED) {
                 if (cfg.isOppositeFace)
-                    redNorthVisibleTags.add(f);
-                else redSouthVisibleTags.add(f);
+                    redNorthVisibleTags.add(obs);
+                else redSouthVisibleTags.add(obs);
             } else {
                 if (cfg.isOppositeFace)
-                    blueSouthVisibleTags.add(f);
-                else blueNorthVisibleTags.add(f);
+                    blueSouthVisibleTags.add(obs);
+                else blueNorthVisibleTags.add(obs);
             }
-//            double heightAbovePivot = f.getTargetPoseRobotSpace().getPosition().z*METERS_TO_INCHES - PIVOT_HEIGHT; //THE TAG SIZE!!!!
-//
-//            double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
-//            double hiveAngle = tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG;
-//
-//            double normalizedAngle = cfg.isOppositeFace ? -hiveAngle : hiveAngle;
-            //TODO: Continue editing
-
-//            if (true) { //Don't know why its [-60,60]
-//            if (normalizedAngle >= -60.0 && normalizedAngle <= 60.0) { //Don't know why its [-60,60]
-//                if (cfg.color == HiveColor.RED) {
-//                    redVisibleTags.add(f);
-//                    redNormalizedAngles.add(normalizedAngle);
-//                } else {
-//                    blueVisibleTags.add(f);
-//                    blueNormalizedAngles.add(normalizedAngle);
-//                }
-//            }
         }
 
-//        double redAvgAngle  = redNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
-//        double blueAvgAngle = blueNormalizedAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
+        // --- Calculate Angles (averaging height Z across visible tags per face) ---
+        List<Double> redAngles = new ArrayList<>();
+        if (!redNorthVisibleTags.isEmpty()) {
+            redNorthVisibleTags.stream()
+                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .average()
+                    .ifPresent(avgZ -> redAngles.add(-calculateHiveAngle(avgZ)));
+        }
+        if (!redSouthVisibleTags.isEmpty()) {
+            redSouthVisibleTags.stream()
+                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .average()
+                    .ifPresent(avgZ -> redAngles.add(calculateHiveAngle(avgZ)));
+        }
+        double redAvgAngle = redAngles.isEmpty() ? Double.NaN : redAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
 
-        double redAvgAngle;
-        double blueAvgAngle;
+        List<Double> blueAngles = new ArrayList<>();
+        if (!blueNorthVisibleTags.isEmpty()) {
+            blueNorthVisibleTags.stream()
+                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .average()
+                    .ifPresent(avgZ -> blueAngles.add(calculateHiveAngle(avgZ)));
+        }
+        if (!blueSouthVisibleTags.isEmpty()) {
+            blueSouthVisibleTags.stream()
+                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .average()
+                    .ifPresent(avgZ -> blueAngles.add(-calculateHiveAngle(avgZ)));
+        }
+        double blueAvgAngle = blueAngles.isEmpty() ? Double.NaN : blueAngles.stream().mapToDouble(a -> a).average().orElse(Double.NaN);
 
-        if (redNorthVisibleTags.size() >= 2) {
-            redAvgAngle = -calculateHiveAngle(
-                    redNorthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
-//                    redNorthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
-            );
-            calculatePoseFromShaft(redNorthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-        } else if (redSouthVisibleTags.size() >= 2) {
-            redAvgAngle = calculateHiveAngle(
-                    redSouthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
-//                    redSouthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
-            );
-            calculatePoseFromShaft(redSouthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-        } else redAvgAngle = Double.NaN;
+        // --- Calculate Poses (requires >= 2 tags) using cached robot poses ---
+        List<Pose> redPoses = new ArrayList<>();
+        if (redNorthVisibleTags.size() >= 2 && !Double.isNaN(redAvgAngle)) {
+            Pose p = calculatePoseFromShaft(redNorthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+            if (p != null) redPoses.add(p);
+        }
+        if (redSouthVisibleTags.size() >= 2 && !Double.isNaN(redAvgAngle)) {
+            Pose p = calculatePoseFromShaft(redSouthVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
+            if (p != null) redPoses.add(p);
+        }
 
-        //TODO: Optimize this awful crap
-        if (blueNorthVisibleTags.size() >= 2) {
-            blueAvgAngle = calculateHiveAngle(
-                    blueNorthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
-//                    blueNorthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
-            );
-            calculatePoseFromShaft(blueNorthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-        } else if (blueSouthVisibleTags.size() >= 2) {
-            blueAvgAngle = -calculateHiveAngle(
-                    blueSouthVisibleTags.get(0).getTargetPoseRobotSpace().getPosition().z
-//                    blueSouthVisibleTags.stream().mapToDouble(a -> a.getTargetPoseRobotSpace().getPosition().z).average().orElse(Double.NaN)
-            );
-            calculatePoseFromShaft(blueSouthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-        } else blueAvgAngle = Double.NaN;
+        List<Pose> bluePoses = new ArrayList<>();
+        if (blueNorthVisibleTags.size() >= 2 && !Double.isNaN(blueAvgAngle)) {
+            Pose p = calculatePoseFromShaft(blueNorthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+            if (p != null) bluePoses.add(p);
+        }
+        if (blueSouthVisibleTags.size() >= 2 && !Double.isNaN(blueAvgAngle)) {
+            Pose p = calculatePoseFromShaft(blueSouthVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
+            if (p != null) bluePoses.add(p);
+        }
 
+        List<Pose> allPoses = new ArrayList<>();
+        allPoses.addAll(redPoses);
+        allPoses.addAll(bluePoses);
+
+        if (!allPoses.isEmpty()) {
+            double avgX = allPoses.stream().mapToDouble(Pose::x).average().orElse(Double.NaN);
+            double avgY = allPoses.stream().mapToDouble(Pose::y).average().orElse(Double.NaN);
+
+            double sumSin = allPoses.stream().mapToDouble(p -> Math.sin(p.heading())).sum();
+            double sumCos = allPoses.stream().mapToDouble(p -> Math.cos(p.heading())).sum();
+            double avgHeading = Math.atan2(sumSin, sumCos);
+
+            if (Double.isNaN(avgX) || Double.isNaN(avgY) || Double.isNaN(avgHeading)) {
+                hasValidPose = false;
+            } else {
+                latestVisionX = avgX;
+                latestVisionY = avgY;
+                latestVisionHeadingRad = avgHeading;
+                hasValidPose = true;
+            }
+        } else {
+            hasValidPose = false;
+        }
 
         FieldState.getInstance().blueAproxAngle = blueAvgAngle;
         FieldState.getInstance().redAproxAngle = redAvgAngle;
 
-//        FieldState.getInstance().blueAproxAngle = blueNormalizedAngles.get(0);
-//        FieldState.getInstance().redAproxAngle = redNormalizedAngles.get(0);
-
-
         if (!Double.isNaN(redAvgAngle)) updateRedState(resolveHiveStateRed(redAvgAngle));
         if (!Double.isNaN(blueAvgAngle)) updateBlueState(resolveHiveStateBlue(blueAvgAngle));
-
-        //Note: This is a cheap fix
-//        if (redVisibleTags.size() >= 2) {
-//            calculatePoseFromShaft(redVisibleTags, redAvgAngle, RED_SHAFT_FIELD_X);
-//        } else if (blueVisibleTags.size() >= 2) {
-//            calculatePoseFromShaft(blueVisibleTags, blueAvgAngle, BLUE_SHAFT_FIELD_X);
-//        }
     }
 
     private double calculateHiveAngle(double zHeightM) {
-        double heightAbovePivot = zHeightM*METERS_TO_INCHES - PIVOT_HEIGHT;
-        double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot/HORIZONTAL_DISTANCE));
-        return tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG; //Hive Angle
+        double heightAbovePivot = zHeightM * METERS_TO_INCHES - PIVOT_HEIGHT;
+        double tagAngle = Math.toDegrees(Math.asin(heightAbovePivot / HORIZONTAL_DISTANCE));
+        return tagAngle + HIVE_PIVOT_OFFSET_ANGLE_DEG; // Hive Angle
     }
 
     private void updateRedState(HiveState newState) {
@@ -216,61 +246,60 @@ public class HiveVisionProcessor {
         }
     }
 
-    private void calculatePoseFromShaft(List<LLResultTypes.FiducialResult> visibleTags, double activeHiveAngleDeg, double activeFieldShaftX) {
-        if (visibleTags.size() < 2) return;
+    private Pose calculatePoseFromShaft(List<TagObservation> visibleTags, double activeHiveAngleDeg, double activeFieldShaftX) {
+        if (visibleTags.size() < 2 || Double.isNaN(activeHiveAngleDeg)) return null;
 
-        visibleTags.sort(Comparator.comparingDouble(f -> Objects.requireNonNull(tagMap.get(f.getFiducialId())).offsetAlongShaft));
+        // Universal snap-to-resting-position check (regardless of color)
+        double magnitudeCorrectedAngle = evaluateSignedAngle(activeHiveAngleDeg);
+        if (Double.isNaN(magnitudeCorrectedAngle)) return null;
 
-        LLResultTypes.FiducialResult first = visibleTags.get(0);
-        LLResultTypes.FiducialResult last  = visibleTags.get(visibleTags.size() - 1);
+        visibleTags.sort(Comparator.comparingDouble(obs -> obs.config.offsetAlongShaft));
 
-        double spanAlongShaft = Objects.requireNonNull(tagMap.get(last.getFiducialId())).offsetAlongShaft
-                - Objects.requireNonNull(tagMap.get(first.getFiducialId())).offsetAlongShaft;
+        TagObservation first = visibleTags.get(0);
+        TagObservation last  = visibleTags.get(visibleTags.size() - 1);
+
+        double spanAlongShaft = last.config.offsetAlongShaft - first.config.offsetAlongShaft;
 
         if (spanAlongShaft > 2.0) {
-            double xFirstIn = first.getTargetPoseRobotSpace().getPosition().x * METERS_TO_INCHES;
-            double yFirstIn = first.getTargetPoseRobotSpace().getPosition().y * METERS_TO_INCHES;
-            double xLastIn  = last.getTargetPoseRobotSpace().getPosition().x * METERS_TO_INCHES;
-            double yLastIn  = last.getTargetPoseRobotSpace().getPosition().y * METERS_TO_INCHES;
+            double xFirstIn = first.robotPose.getPosition().x * METERS_TO_INCHES;
+            double yFirstIn = first.robotPose.getPosition().y * METERS_TO_INCHES;
+            double xLastIn  = last.robotPose.getPosition().x * METERS_TO_INCHES;
+            double yLastIn  = last.robotPose.getPosition().y * METERS_TO_INCHES;
 
             double hx = xLastIn - xFirstIn;
             double hy = yLastIn - yFirstIn;
             double hNorm = Math.hypot(hx, hy);
 
-            if (hNorm < 1e-5) return;
+            if (hNorm < 1e-5) return null;
 
             double ux = hx / hNorm;
             double uy = hy / hNorm;
             double perpX = -uy;
             double perpY = ux;
 
-            double shaftRobotAngleRad = Math.atan2(-hy, hx);
+            double shaftRobotAngleRad = Math.atan2(hy, hx);
             double robotHeadingRad = normalizeAngle(TOWER_SHAFT_FIELD_ANGLE_RAD - shaftRobotAngleRad);
 
             double sumTowerX = 0, sumTowerY = 0;
             int validProjectionCount = 0;
 
-            for (LLResultTypes.FiducialResult f : visibleTags) {
-                HiveConfig cfg = Objects.requireNonNull(tagMap.get(f.getFiducialId()));
-                if (Double.isNaN(activeHiveAngleDeg)) continue;
+            double angleRad = Math.toRadians(magnitudeCorrectedAngle);
 
-                double magnitudeCorrectedAngle = evaluateSignedAngle(activeHiveAngleDeg);
-                double angleRad = Math.toRadians(magnitudeCorrectedAngle);
+            for (TagObservation obs : visibleTags) {
+                double xIn = obs.robotPose.getPosition().x * METERS_TO_INCHES;
+                double yIn = obs.robotPose.getPosition().y * METERS_TO_INCHES;
 
-                double xIn = f.getTargetPoseRobotSpace().getPosition().x * METERS_TO_INCHES;
-                double yIn = f.getTargetPoseRobotSpace().getPosition().y * METERS_TO_INCHES;
-
-                double swingSign = cfg.isOppositeFace ? -1.0 : 1.0;
+                double swingSign = obs.config.isOppositeFace ? -1.0 : 1.0;
                 double relativePerpDistance = swingSign * (HORIZONTAL_DISTANCE * Math.cos(angleRad) - VERTICAL_DROP * Math.sin(angleRad));
 
-                sumTowerX += xIn - (ux * cfg.offsetAlongShaft) - (perpX * relativePerpDistance);
-                sumTowerY += yIn - (uy * cfg.offsetAlongShaft) - (perpY * relativePerpDistance);
+                sumTowerX += xIn - (ux * obs.config.offsetAlongShaft) - (perpX * relativePerpDistance);
+                sumTowerY += yIn - (uy * obs.config.offsetAlongShaft) - (perpY * relativePerpDistance);
                 validProjectionCount++;
             }
 
             if (validProjectionCount > 0) {
                 double rToHingeFwd = sumTowerX / validProjectionCount;
-                double rToHingeLeft = -(sumTowerY / validProjectionCount);
+                double rToHingeLeft = sumTowerY / validProjectionCount;
 
                 double cosH = Math.cos(robotHeadingRad);
                 double sinH = Math.sin(robotHeadingRad);
@@ -278,13 +307,13 @@ public class HiveVisionProcessor {
                 double fieldToHingeX = (rToHingeFwd * cosH) - (rToHingeLeft * sinH);
                 double fieldToHingeY = (rToHingeFwd * sinH) + (rToHingeLeft * cosH);
 
-                latestVisionX = activeFieldShaftX - fieldToHingeX;
-                latestVisionY = TOWER_FIELD_Y - fieldToHingeY;
+                double targetX = activeFieldShaftX - fieldToHingeX;
+                double targetY = TOWER_FIELD_Y - fieldToHingeY;
 
-                latestVisionHeadingRad = robotHeadingRad;
-                hasValidPose = true;
+                return new Pose(targetX, targetY, robotHeadingRad);
             }
         }
+        return null;
     }
 
     /**
@@ -306,13 +335,10 @@ public class HiveVisionProcessor {
     }
 
     private double evaluateSignedAngle(double rawAngle) {
-        HiveState state = resolveHiveStateRed(rawAngle); //Default
-        if (state == HiveState.REVERSED_TIPPED) {
-            return -TARGET_STATE_MAGNITUDE;
-        } else if (state == HiveState.STARTING) {
-            return TARGET_STATE_MAGNITUDE;
+        if (Math.abs(Math.abs(rawAngle) - TARGET_STATE_MAGNITUDE) <= STATE_TOLERANCE) {
+            return Math.copySign(TARGET_STATE_MAGNITUDE, rawAngle);
         }
-        return rawAngle;
+        return Double.NaN; // Only calculate position if in one of the 2 resting positions
     }
 
     public HiveState resolveHiveStateRed(double angleDeg) {
@@ -330,9 +356,10 @@ public class HiveVisionProcessor {
     }
 
     private double normalizeAngle(double angleRad) {
-        while (angleRad > Math.PI) angleRad -= 2.0 * Math.PI;
-        while (angleRad < -Math.PI) angleRad += 2.0 * Math.PI;
-        return angleRad;
+        double normalized = angleRad;
+        while (normalized > Math.PI) normalized -= 2.0 * Math.PI;
+        while (normalized < -Math.PI) normalized += 2.0 * Math.PI;
+        return normalized;
     }
 
     // --- Public Getters for Field State Trackers & Telemetry ---

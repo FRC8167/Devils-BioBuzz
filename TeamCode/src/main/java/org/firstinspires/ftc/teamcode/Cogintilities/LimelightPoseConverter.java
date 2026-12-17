@@ -50,39 +50,41 @@ public final class LimelightPoseConverter {
         double y = -camPos.x;  // Camera +X (right)       -> Robot -Y (right)
         double z = -camPos.y;  // Camera +Y (down)        -> Robot -Z (down)
 
-        // 3. Apply camera mounting rotations in reverse kinematic order: Roll -> Pitch -> Yaw
-        // Step A: Roll around X-axis (90 deg)
-        double rRad = Math.toRadians(ROLL_DEG);
-        double y1 = y * Math.cos(rRad) - z * Math.sin(rRad);
-        double z1 = y * Math.sin(rRad) + z * Math.cos(rRad);
-        double x1 = x;
+        // 3. Build mounting rotation matrix and rotate position vector
+        double[][] rMount = buildRotationMatrix(ROLL_DEG, PITCH_DEG, YAW_DEG);
 
-        // Step B: Pitch around Y-axis (-45 deg = tilted up)
-        double pRad = Math.toRadians(PITCH_DEG);
-        double x2 = x1 * Math.cos(pRad) + z1 * Math.sin(pRad);
-        double z2 = -x1 * Math.sin(pRad) + z1 * Math.cos(pRad);
-        double y2 = y1;
-
-        // Step C: Yaw around Z-axis (0 deg)
-        double yRad = Math.toRadians(YAW_DEG);
-        double x3 = x2 * Math.cos(yRad) - y2 * Math.sin(yRad);
-        double y3 = x2 * Math.sin(yRad) + y2 * Math.cos(yRad);
-        double z3 = z2;
+        double rotX = rMount[0][0] * x + rMount[0][1] * y + rMount[0][2] * z;
+        double rotY = rMount[1][0] * x + rMount[1][1] * y + rMount[1][2] * z;
+        double rotZ = rMount[2][0] * x + rMount[2][1] * y + rMount[2][2] * z;
 
         // 4. Add camera physical translation offset on the robot
-        double robotX = x3 + FORWARD_METERS;
-        double robotY = y3 + LEFT_METERS;
-        double robotZ = z3 + UP_METERS;
+        double robotX = rotX + FORWARD_METERS;
+        double robotY = rotY + LEFT_METERS;
+        double robotZ = rotZ + UP_METERS;
 
-        // 5. Transform target orientation into Robot Space via 3x3 rotation matrix multiplication
-        double[][] rMount = buildRotationMatrix(ROLL_DEG, PITCH_DEG, YAW_DEG);
-        // Convert Limelight camera-frame Euler angles into right-handed camera frame before multiplying
-        double[][] rTarget = buildRotationMatrix(
-                camRot.getYaw(AngleUnit.DEGREES),
-                -camRot.getRoll(AngleUnit.DEGREES),
-                -camRot.getPitch(AngleUnit.DEGREES)
+        // 5. Transform target orientation into Robot Space via 3x3 rotation matrix transformation
+        // Camera-to-robot coordinate basis change matrix C:
+        // C maps Camera Space (+X Right, +Y Down, +Z Forward) to Robot Space (+X Forward, +Y Left, +Z Up)
+        double[][] cMatrix = {
+                { 0,  0,  1 },
+                {-1,  0,  0 },
+                { 0, -1,  0 }
+        };
+
+        // Build target rotation matrix in camera space using correct Roll, Pitch, Yaw order
+        double[][] rTargetCam = buildRotationMatrix(
+                camRot.getRoll(AngleUnit.DEGREES),
+                camRot.getPitch(AngleUnit.DEGREES),
+                camRot.getYaw(AngleUnit.DEGREES)
         );
-        double[][] rCombined = multiply3x3(rMount, rTarget);
+
+        // Convert camera-space target rotation to robot frame: R_targetRobot = C * R_targetCam * C^T
+        double[][] cTranspose = transpose3x3(cMatrix);
+        double[][] tempMatrix = multiply3x3(cMatrix, rTargetCam);
+        double[][] rTargetRobot = multiply3x3(tempMatrix, cTranspose);
+
+        // Combine mounting rotation with target rotation: R_combined = R_mount * R_targetRobot
+        double[][] rCombined = multiply3x3(rMount, rTargetRobot);
         double[] robotYPR = extractYawPitchRollDegrees(rCombined);
 
         return new Pose3D(
@@ -119,6 +121,16 @@ public final class LimelightPoseConverter {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 res[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+            }
+        }
+        return res;
+    }
+
+    private static double[][] transpose3x3(double[][] a) {
+        double[][] res = new double[3][3];
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                res[i][j] = a[j][i];
             }
         }
         return res;
