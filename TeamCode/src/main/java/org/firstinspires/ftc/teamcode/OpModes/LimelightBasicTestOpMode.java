@@ -80,7 +80,7 @@ public class LimelightBasicTestOpMode extends CommandOpMode {
             List<LLResultTypes.FiducialResult> fiducialResults = result.getFiducialResults();
             if (fiducialResults != null && !fiducialResults.isEmpty())
                 for (LLResultTypes.FiducialResult fiducialResult : fiducialResults)
-                    telemetry.addData(String.valueOf(fiducialResult.getFiducialId()), LimelightPoseConverter.toRobotSpace(fiducialResult.getTargetPoseCameraSpace()).getPosition().z);
+                    telemetry.addData(String.valueOf(fiducialResult.getFiducialId()), LimelightPoseConverter.toRobotSpace(fiducialResult.getTargetPoseCameraSpace()).getPosition().toString());
         }
 
 //        telemetry.addData("fiducials", fiducialResults);
