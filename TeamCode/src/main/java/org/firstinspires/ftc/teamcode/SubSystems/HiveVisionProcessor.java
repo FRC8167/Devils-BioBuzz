@@ -59,7 +59,7 @@ public class HiveVisionProcessor {
     private static final double RED_SHAFT_FIELD_X = -(HIVE_SPACING_X / 2.0); // -12.75 in
     private static final double BLUE_SHAFT_FIELD_X = (HIVE_SPACING_X / 2.0);  // +12.75 in
     private static final double TOWER_FIELD_Y = 0.00;
-    private static final double TOWER_SHAFT_FIELD_ANGLE_RAD = Math.PI / 2.0;  // Shafts run parallel to Y-Axis
+    private static final double TOWER_SHAFT_FIELD_ANGLE_RAD = 0.0; //Math.PI / 2.0;  // Shafts run parallel to Y-Axis, but tags parallel to X-Axis (So 0 is correct)
 
     private static final double HORIZONTAL_DISTANCE = 42.91 / 2.0 - 9.938 + 2.75; // ~14.267 in
     private static final double PIVOT_HEIGHT        = 43.95;
@@ -68,7 +68,7 @@ public class HiveVisionProcessor {
     private static final double HIVE_PIVOT_OFFSET_ANGLE_DEG = Math.toDegrees(Math.atan2(VERTICAL_DROP, HORIZONTAL_DISTANCE)); // ~5.9958 deg
 
     private static final double TARGET_STATE_MAGNITUDE = 30.0;
-    private static final double STATE_TOLERANCE = 8.0;
+    private static final double STATE_TOLERANCE = 8.0; //TODO: Tweak
 
     private final Map<Integer, HiveConfig> tagMap = new HashMap<>();
 
@@ -278,6 +278,7 @@ public class HiveVisionProcessor {
             double perpY = ux;
 
             double shaftRobotAngleRad = Math.atan2(hy, hx);
+//            double robotHeadingRad = -shaftRobotAngleRad;
             double robotHeadingRad = normalizeAngle(TOWER_SHAFT_FIELD_ANGLE_RAD - shaftRobotAngleRad);
 
             double sumTowerX = 0, sumTowerY = 0;
@@ -386,5 +387,11 @@ public class HiveVisionProcessor {
 
     public double getLatestVisionHeadingRad() {
         return latestVisionHeadingRad;
+    }
+
+    public Pose getVisionPose() {
+        if (hasValidPose)
+            return new Pose(latestVisionX, latestVisionY, latestVisionHeadingRad);
+        return null;
     }
 }
