@@ -192,7 +192,7 @@ public class  MecanumDrive extends SubsystemBase {
             // Read sticks
             double forward = -gamepad.left_stick_y;  // forward/backward
             double strafe  = gamepad.left_stick_x;  // left/right
-            double turn    = gamepad.right_stick_x; // rotation
+            double turn    = 0.75 * gamepad.right_stick_x; // rotation (Adjusted for precision)
 
             // Apply deadzone
             if (Math.abs(forward) < 0.05) forward = 0;

@@ -10,6 +10,10 @@ import com.seattlesolvers.solverslib.gamepad.GamepadEx;
 import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
+import org.firstinspires.ftc.teamcode.Cogintilities.Drawing;
 import org.firstinspires.ftc.teamcode.Robot.Robot;
 import org.firstinspires.ftc.teamcode.SubSystems.FieldState;
 
@@ -23,6 +27,37 @@ public class LimelightTestOpMode extends CommandOpMode {
     Telemetry panelsTelemetry = PanelsTelemetry.INSTANCE.getFtcTelemetry();
     Telemetry joinedTelemetry = new JoinedTelemetry(panelsTelemetry, dsTelemetry);
 
+    //TODO: Move to constants class (maybe make enum?)
+    public final Position RED_SOUTH_SCORE_POSE = new Position(
+            DistanceUnit.INCH,
+            -12.758359,
+            -17.357947,
+            56.797974,
+            0
+    );
+    public final Position RED_NORTH_SCORE_POSE = new Position(
+            DistanceUnit.INCH,
+            -12.758359,
+            17.357947,
+            56.797974,
+            0
+    );
+    public final Position BLUE_NORTH_SCORE_POSE = new Position(
+            DistanceUnit.INCH,
+            12.758359,
+            17.357947,
+            56.797974,
+            0
+    );
+    public final Position BLUE_SOUTH_SCORE_POSE = new Position(
+            DistanceUnit.INCH,
+            12.758359,
+            -17.357947,
+            56.797974,
+            0
+    );
+
+
     @Override
     public void initialize() {
         super.reset();
@@ -34,6 +69,8 @@ public class LimelightTestOpMode extends CommandOpMode {
         }
 
         telemetry = joinedTelemetry;
+
+        Drawing.init();
 
         driver = new GamepadEx(gamepad1);
 
@@ -48,8 +85,21 @@ public class LimelightTestOpMode extends CommandOpMode {
         // Take a snapshot with Limelight on button A
         driver.getGamepadButton(GamepadKeys.Button.A)
                 .whenPressed(() -> {
-                    if (robot.limeVision != null)
-                        robot.limeVision.takePhoto("limelight_snapshot");
+                    if (robot.limeVision != null && robot.limeVision.hasValidPose()) {
+                        Position targetPosition;
+                        if (robot.limeVision.getLatestVisionX() > 0) {
+                            if (robot.limeVision.getLatestVisionY() > 0)
+                                targetPosition = BLUE_NORTH_SCORE_POSE;
+                            else targetPosition = BLUE_SOUTH_SCORE_POSE;
+                        } else {
+                            if (robot.limeVision.getLatestVisionY() > 0)
+                                targetPosition = RED_NORTH_SCORE_POSE;
+                            else targetPosition = RED_SOUTH_SCORE_POSE;
+                        }
+
+
+                    }
+//                        robot.limeVision.takePhoto("limelight_snapshot");
                 });
 
         // Re-localize / reset follower pose using Limelight vision on button B
@@ -75,6 +125,12 @@ public class LimelightTestOpMode extends CommandOpMode {
 
             // Add Limelight & Hive diagnostics to telemetry
             robot.limeVision.addDiagnostics(telemetry);
+            Drawing.drawRobot(
+                    robot.limeVision.getLatestVisionX()+72,
+                    robot.limeVision.getLatestVisionY()+72,
+                    robot.limeVision.getLatestVisionHeadingRad(),
+                    9
+            );
         } else {
             telemetry.addData("LimeVision", "Not available");
         }
