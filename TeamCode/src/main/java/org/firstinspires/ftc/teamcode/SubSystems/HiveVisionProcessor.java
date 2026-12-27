@@ -10,12 +10,12 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveColor;
 import static org.firstinspires.ftc.teamcode.SubSystems.FieldState.HiveState;
 
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.teamcode.Cogintilities.LimelightPoseConverter;
 
 /**
@@ -45,12 +45,12 @@ public class HiveVisionProcessor {
     private static class TagObservation {
         public final LLResultTypes.FiducialResult rawResult;
         public final HiveConfig config;
-        public final Pose3D robotPose;
+        public final Position robotPosition;
 
-        public TagObservation(LLResultTypes.FiducialResult rawResult, HiveConfig config, Pose3D robotPose) {
+        public TagObservation(LLResultTypes.FiducialResult rawResult, HiveConfig config, Position robotPosition) { //Converted to position to optimize
             this.rawResult = rawResult;
             this.config = config;
-            this.robotPose = robotPose;
+            this.robotPosition = robotPosition;
         }
     }
 
@@ -119,10 +119,11 @@ public class HiveVisionProcessor {
         // Single-pass transformation: convert each camera-space pose to robot space ONCE
         for (LLResultTypes.FiducialResult f : fiducialResults) {
             HiveConfig cfg = tagMap.get(f.getFiducialId());
-            if (cfg == null) continue;
+            Pose3D targetInCameraSpace = f.getTargetPoseCameraSpace();
+            if (cfg == null || targetInCameraSpace == null) continue;
 
-            Pose3D robotPose = LimelightPoseConverter.toRobotSpace(f.getTargetPoseCameraSpace());
-            TagObservation obs = new TagObservation(f, cfg, robotPose);
+            Position robotPosition = LimelightPoseConverter.toRobotPosition(targetInCameraSpace);
+            TagObservation obs = new TagObservation(f, cfg, robotPosition);
 
             if (cfg.color == HiveColor.RED) {
                 if (cfg.isOppositeFace)
@@ -139,13 +140,13 @@ public class HiveVisionProcessor {
         List<Double> redAngles = new ArrayList<>();
         if (!redNorthVisibleTags.isEmpty()) {
             redNorthVisibleTags.stream()
-                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .mapToDouble(obs -> obs.robotPosition.z)
                     .average()
                     .ifPresent(avgZ -> redAngles.add(-calculateHiveAngle(avgZ)));
         }
         if (!redSouthVisibleTags.isEmpty()) {
             redSouthVisibleTags.stream()
-                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .mapToDouble(obs -> obs.robotPosition.z)
                     .average()
                     .ifPresent(avgZ -> redAngles.add(calculateHiveAngle(avgZ)));
         }
@@ -154,13 +155,13 @@ public class HiveVisionProcessor {
         List<Double> blueAngles = new ArrayList<>();
         if (!blueNorthVisibleTags.isEmpty()) {
             blueNorthVisibleTags.stream()
-                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .mapToDouble(obs -> obs.robotPosition.z)
                     .average()
                     .ifPresent(avgZ -> blueAngles.add(calculateHiveAngle(avgZ)));
         }
         if (!blueSouthVisibleTags.isEmpty()) {
             blueSouthVisibleTags.stream()
-                    .mapToDouble(obs -> obs.robotPose.getPosition().z)
+                    .mapToDouble(obs -> obs.robotPosition.z)
                     .average()
                     .ifPresent(avgZ -> blueAngles.add(-calculateHiveAngle(avgZ)));
         }
@@ -246,6 +247,7 @@ public class HiveVisionProcessor {
         }
     }
 
+    @SuppressWarnings("UnnecessaryLocalVariable")
     private Pose calculatePoseFromShaft(List<TagObservation> visibleTags, double activeHiveAngleDeg, double activeFieldShaftX) {
         if (visibleTags.size() < 2 || Double.isNaN(activeHiveAngleDeg)) return null;
 
@@ -261,10 +263,10 @@ public class HiveVisionProcessor {
         double spanAlongShaft = last.config.offsetAlongShaft - first.config.offsetAlongShaft;
 
         if (spanAlongShaft > 2.0) {
-            double xFirstIn = first.robotPose.getPosition().x * METERS_TO_INCHES;
-            double yFirstIn = first.robotPose.getPosition().y * METERS_TO_INCHES;
-            double xLastIn  = last.robotPose.getPosition().x * METERS_TO_INCHES;
-            double yLastIn  = last.robotPose.getPosition().y * METERS_TO_INCHES;
+            double xFirstIn = first.robotPosition.x * METERS_TO_INCHES;
+            double yFirstIn = first.robotPosition.y * METERS_TO_INCHES;
+            double xLastIn  = last.robotPosition.x * METERS_TO_INCHES;
+            double yLastIn  = last.robotPosition.y * METERS_TO_INCHES;
 
             double hx = xLastIn - xFirstIn;
             double hy = yLastIn - yFirstIn;
@@ -287,8 +289,8 @@ public class HiveVisionProcessor {
             double angleRad = Math.toRadians(magnitudeCorrectedAngle);
 
             for (TagObservation obs : visibleTags) {
-                double xIn = obs.robotPose.getPosition().x * METERS_TO_INCHES;
-                double yIn = obs.robotPose.getPosition().y * METERS_TO_INCHES;
+                double xIn = obs.robotPosition.x * METERS_TO_INCHES;
+                double yIn = obs.robotPosition.y * METERS_TO_INCHES;
 
                 double swingSign = obs.config.isOppositeFace ? -1.0 : 1.0;
                 double relativePerpDistance = swingSign * (HORIZONTAL_DISTANCE * Math.cos(angleRad) - VERTICAL_DROP * Math.sin(angleRad));
