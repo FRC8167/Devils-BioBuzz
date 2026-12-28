@@ -13,71 +13,71 @@ import org.firstinspires.ftc.teamcode.Cogintilities.MotorInformation;
 public class Motor1D {
 
     private final DcMotorEx motor;
+    private final Mode mode;
+
+    // Cached motor specs (avoids repeated MotorConfigurationType lookups)
+    private double ticksPerRev;
+    private double ticksPerDeg;
+
+    // Cached state to avoid redundant blocking USB/RS-485 bus reads & writes
+    private ZeroPowerBehavior zeroPowerBehavior;
+    private Direction direction;
+    private double maxVelocityRPM = Double.NaN;
+    private double targetVelocityRPM = 0.0;
+
+    private double lastCommandedPower = Double.NaN;
+    private double lastCommandedVelocityTPS = Double.NaN;
+    private int lastTargetPositionTicks = Integer.MIN_VALUE;
+
+    private static final double POWER_EPSILON = 1e-4;
+    private static final double VELOCITY_TPS_EPSILON = 0.5;
 
     public enum ZeroPowerBehavior {
-        BREAK,
+        BRAKE,
         FLOAT;
+
         public DcMotorEx.ZeroPowerBehavior revert() {
-            switch (this) {
-                case BREAK:
-                    return DcMotorEx.ZeroPowerBehavior.BRAKE;
-                case FLOAT:
-                    return DcMotorEx.ZeroPowerBehavior.FLOAT;
-                default:
-                    return null;
-            }
+            return this == BRAKE ? DcMotorEx.ZeroPowerBehavior.BRAKE : DcMotorEx.ZeroPowerBehavior.FLOAT;
         }
-        public static ZeroPowerBehavior migrate(DcMotorEx.ZeroPowerBehavior zeroPowerBehavior) {
-            switch (zeroPowerBehavior) {
-                case BRAKE:
-                    return BREAK;
-                case FLOAT:
-                    return FLOAT;
-                default:
-                    return null;
-            }
+
+        public static ZeroPowerBehavior migrate(DcMotorEx.ZeroPowerBehavior behavior) {
+            return behavior == DcMotorEx.ZeroPowerBehavior.BRAKE ? BRAKE : FLOAT;
         }
 
         public void applyTo(@NonNull DcMotorEx motor) {
             motor.setZeroPowerBehavior(revert());
         }
+
         public static ZeroPowerBehavior pullFrom(@NonNull DcMotorEx motor) {
             return migrate(motor.getZeroPowerBehavior());
         }
-
     }
-    public enum Direction { FORWARD, REVERSE;
+
+    public enum Direction {
+        FORWARD,
+        REVERSE;
+
         public Direction inverted() {
-            return this==FORWARD ? REVERSE : FORWARD;
+            return this == FORWARD ? REVERSE : FORWARD;
         }
+
         public DcMotorSimple.Direction revert() {
-            switch (this) {
-                case FORWARD:
-                    return DcMotorSimple.Direction.FORWARD;
-                case REVERSE:
-                    return DcMotorSimple.Direction.REVERSE;
-                default:
-                    return null;
-            }
+            return this == FORWARD ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE;
         }
+
         public static Direction migrate(DcMotorSimple.Direction direction) {
-            switch (direction) {
-                case FORWARD:
-                    return FORWARD;
-                case REVERSE:
-                    return REVERSE;
-                default:
-                    return null;
-            }
+            return direction == DcMotorSimple.Direction.FORWARD ? FORWARD : REVERSE;
         }
 
         public void applyTo(@NonNull DcMotorEx motor) {
             motor.setDirection(revert());
         }
+
         public static Direction pullFrom(@NonNull DcMotorEx motor) {
             return migrate(motor.getDirection());
         }
     }
+
     public enum Mode {
         POWER_BASED,
         VELOCITY_BASED,
@@ -85,33 +85,21 @@ public class Motor1D {
         STOPPED;
 
         public DcMotorEx.RunMode revert() {
-            switch (this) {
-                case POWER_BASED:
-                    return DcMotorEx.RunMode.RUN_WITHOUT_ENCODER;
-                case VELOCITY_BASED:
-                    return DcMotorEx.RunMode.RUN_USING_ENCODER;
-                case POSITION_BASED:
-                    return DcMotorEx.RunMode.RUN_TO_POSITION;
-                case STOPPED:
-                    return DcMotorEx.RunMode.STOP_AND_RESET_ENCODER;
-                default:
-                    return null;
-            }
+            return switch (this) {
+                case POWER_BASED -> DcMotorEx.RunMode.RUN_WITHOUT_ENCODER;
+                case VELOCITY_BASED -> DcMotorEx.RunMode.RUN_USING_ENCODER;
+                case POSITION_BASED -> DcMotorEx.RunMode.RUN_TO_POSITION;
+                default -> DcMotorEx.RunMode.STOP_AND_RESET_ENCODER;
+            };
         }
 
         public static Mode migrate(DcMotorEx.RunMode mode) {
-            switch (mode) {
-                case RUN_WITHOUT_ENCODER:
-                    return POWER_BASED;
-                case RUN_USING_ENCODER:
-                    return VELOCITY_BASED;
-                case RUN_TO_POSITION:
-                    return POSITION_BASED;
-                case STOP_AND_RESET_ENCODER:
-                    return STOPPED;
-                default:
-                    return null;
-            }
+            return switch (mode) {
+                case RUN_WITHOUT_ENCODER -> POWER_BASED;
+                case RUN_USING_ENCODER -> VELOCITY_BASED;
+                case RUN_TO_POSITION -> POSITION_BASED;
+                default -> STOPPED;
+            };
         }
 
         public void applyTo(@NonNull DcMotorEx motor) {
@@ -123,101 +111,107 @@ public class Motor1D {
         }
     }
 
-//    private double rawPower = 0; // "Power" as used by archaic RunMode RUN_WITHOUT_ENCODER
-    //Note: removing rawPower may be beneficial
-//    private double fractionalSpeed = 1; // "Power" as used by archaic RunMode RUN_TO_POSITION
-    private double maxVelocityRPM; //For RunMode RUN_TO_POSITION
-    private double targetVelocityRPM = 0;
-    private final Mode mode; // Prevents mode from needing to be reobtained from hardware
-
-
-
-    public Motor1D(DcMotorEx motor, Mode mode) {
+    public Motor1D(@NonNull DcMotorEx motor, @NonNull Mode mode) {
         this.motor = motor;
         this.mode = mode;
+        refreshMotorSpecs();
+        this.direction = Direction.pullFrom(motor);
         setZeroPowerBehavior(ZeroPowerBehavior.FLOAT);
         reset();
-
     }
 
-    public Motor1D(DcMotorEx motor, Mode mode, MotorInformation motorInfo) {
+    public Motor1D(@NonNull DcMotorEx motor, @NonNull Mode mode, @NonNull MotorInformation motorInfo) {
         this.motor = motor;
         this.mode = mode;
-        setZeroPowerBehavior(ZeroPowerBehavior.FLOAT);
         adjustMotorInformation(motorInfo);
+        this.direction = Direction.pullFrom(motor);
+        setZeroPowerBehavior(ZeroPowerBehavior.FLOAT);
         reset();
+    }
+
+    private void refreshMotorSpecs() {
+        this.ticksPerRev = motor.getMotorType().getTicksPerRev();
+        this.ticksPerDeg = this.ticksPerRev / 360.0;
     }
 
     public void reset() {
+        clearCommandCache();
         setModeInternal(Mode.STOPPED);
         setModeInternal(mode);
     }
 
+    private void clearCommandCache() {
+        lastCommandedPower = Double.NaN;
+        lastCommandedVelocityTPS = Double.NaN;
+        lastTargetPositionTicks = Integer.MIN_VALUE;
+        targetVelocityRPM = 0.0;
+    }
 
-
-    void setDirection(Direction direction) {
-        direction.applyTo(motor);
+    public void setDirection(@NonNull Direction direction) {
+        if (this.direction != direction) {
+            direction.applyTo(motor);
+            this.direction = direction;
+        }
     }
 
     public Direction getDirection() {
-        return Direction.pullFrom(motor);
+        return direction;
+    }
+
+    public void setZeroPowerBehavior(@NonNull ZeroPowerBehavior zeroPowerBehavior) {
+        if (this.zeroPowerBehavior != zeroPowerBehavior) {
+            zeroPowerBehavior.applyTo(motor);
+            this.zeroPowerBehavior = zeroPowerBehavior;
+        }
+    }
+
+    public ZeroPowerBehavior getZeroPowerBehavior() {
+        return zeroPowerBehavior;
     }
 
     public double getRawPower() {
-        if (mode == Mode.POWER_BASED)
-            return motor.getPower();
-        else
-            return Double.NaN;
+        if (mode == Mode.POWER_BASED) {
+            return Double.isNaN(lastCommandedPower) ? motor.getPower() : lastCommandedPower;
+        }
+        return Double.NaN;
     }
-
-//    public double getFractionalSpeed() {
-//        return fractionalSpeed; //Does not override raw speed or return NaN when not active to allow value to be set when not immediately in use
-//    }
 
     public void setRawPower(double power) {
-        if (mode == Mode.POWER_BASED)
+        requireMode(Mode.POWER_BASED);
+        if (Double.isNaN(lastCommandedPower) || Math.abs(power - lastCommandedPower) > POWER_EPSILON) {
             motor.setPower(power);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+            lastCommandedPower = power;
+        }
     }
 
-//    public void setFractionalSpeed(double speed) {
-//        fractionalSpeed = speed;
-//        if (motor.getMode() == DcMotorEx.RunMode.RUN_TO_POSITION) {
-//            motor.setPower(fractionalSpeed);
-//        }
-//    }
-
-    public void setTargetPosition(int position) {
-        if (mode == Mode.POSITION_BASED) {
-            motor.setTargetPosition(position);
-            motor.setPower(1);
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+    public void setTargetPosition(int positionTicks) {
+        requireMode(Mode.POSITION_BASED);
+        if (positionTicks != lastTargetPositionTicks) {
+            motor.setTargetPosition(positionTicks);
+            lastTargetPositionTicks = positionTicks;
+        }
     }
 
     public void setTargetPosition(double position, @NonNull AngleUnit unit) {
-        if (mode == Mode.POSITION_BASED) {
-            int ticks = degToTicks(unit.getUnnormalized().toDegrees(position));
-            motor.setTargetPosition(ticks);
-            motor.setPower(1);
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+        setTargetPosition(degToTicks(unit.getUnnormalized().toDegrees(position)));
     }
 
     public double getTargetPosition() {
-        if (mode == Mode.POSITION_BASED)
-            return motor.getTargetPosition();
-        else
-            return Double.NaN;
+        if (mode == Mode.POSITION_BASED) {
+            if (lastTargetPositionTicks == Integer.MIN_VALUE) {
+                lastTargetPositionTicks = motor.getTargetPosition();
+            }
+            return lastTargetPositionTicks;
+        }
+        return Double.NaN;
     }
 
     public double getTargetPosition(@NonNull AngleUnit unit) {
         if (mode == Mode.POSITION_BASED) {
-            int ticks = motor.getTargetPosition();
+            double ticks = getTargetPosition();
             return unit.getUnnormalized().fromDegrees(ticksToDeg(ticks));
-        } else
-            return Double.NaN;
+        }
+        return Double.NaN;
     }
 
     public int getCurrentPosition() {
@@ -225,25 +219,37 @@ public class Motor1D {
     }
 
     public double getCurrentPosition(@NonNull AngleUnit unit) {
-        int ticks = motor.getCurrentPosition();
-        return unit.getUnnormalized().fromDegrees(ticksToDeg(ticks));
+        return unit.getUnnormalized().fromDegrees(ticksToDeg(motor.getCurrentPosition()));
     }
 
-    private void setModeInternal(@NonNull Mode mode) {
+    public boolean atTarget(int currentTicks, int toleranceTicks) {
+        requireMode(Mode.POSITION_BASED);
+        int target = (int) getTargetPosition();
+        return Math.abs(target - currentTicks) <= toleranceTicks;
+    }
+
+    private void setModeInternal(@NonNull Mode targetMode) {
         motor.setPower(0);
         motor.setVelocity(0);
-        motor.setTargetPosition(motor.getCurrentPosition());
-        mode.applyTo(motor);
-        switch (mode) {
+        int currentPos = motor.getCurrentPosition();
+        motor.setTargetPosition(currentPos);
+        targetMode.applyTo(motor);
+
+        switch (targetMode) {
             case POWER_BASED:
             case VELOCITY_BASED:
                 motor.setPower(0);
+                lastCommandedPower = 0.0;
+                lastCommandedVelocityTPS = 0.0;
                 break;
             case POSITION_BASED:
-                motor.setPower(1);
+                motor.setPower(1.0);
+                lastCommandedPower = 1.0;
+                lastTargetPositionTicks = currentPos;
+                break;
+            case STOPPED:
                 break;
         }
-
     }
 
     public Mode getMode() {
@@ -266,26 +272,25 @@ public class Motor1D {
         return motor.isMotorEnabled();
     }
 
-    public void setVelocity(double velocity) {
-        if (mode == Mode.VELOCITY_BASED) {
-            motor.setVelocity(velocity);
-            targetVelocityRPM = Double.NaN;
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+    public void setVelocity(double ticksPerSecond) {
+        requireMode(Mode.VELOCITY_BASED);
+        if (Double.isNaN(lastCommandedVelocityTPS)
+                || Math.abs(ticksPerSecond - lastCommandedVelocityTPS) > VELOCITY_TPS_EPSILON) {
+            motor.setVelocity(ticksPerSecond);
+            lastCommandedVelocityTPS = ticksPerSecond;
+            targetVelocityRPM = (ticksPerSecond / ticksPerRev) * 60.0;
+        }
     }
 
-
-//    private void setVelocityRPMInternal(double velocityRPM) {
-//        motor.setVelocity(RPMtoDPS(velocityRPM), AngleUnit.DEGREES);
-//    }
-
     public void setVelocityRPM(double velocityRPM) {
-        if (mode == Mode.VELOCITY_BASED) {
-            motor.setVelocity(RPMtoDPS(velocityRPM), AngleUnit.DEGREES);
+        requireMode(Mode.VELOCITY_BASED);
+        double ticksPerSecond = (velocityRPM / 60.0) * ticksPerRev;
+        if (Double.isNaN(lastCommandedVelocityTPS)
+                || Math.abs(ticksPerSecond - lastCommandedVelocityTPS) > VELOCITY_TPS_EPSILON) {
+            motor.setVelocity(ticksPerSecond);
+            lastCommandedVelocityTPS = ticksPerSecond;
             targetVelocityRPM = velocityRPM;
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
-
+        }
     }
 
     public double getTargetVelocityRPM() {
@@ -293,142 +298,113 @@ public class Motor1D {
     }
 
     public void setMaxVelocityRPM(double velocityRPM) {
+        requireMode(Mode.POSITION_BASED);
         maxVelocityRPM = velocityRPM;
-        if (motor.getMode() == DcMotorEx.RunMode.RUN_TO_POSITION) {
-            motor.setVelocity(RPMtoDPS(velocityRPM), AngleUnit.DEGREES);
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+        double ticksPerSecond = (velocityRPM / 60.0) * ticksPerRev;
+        if (Double.isNaN(lastCommandedVelocityTPS)
+                || Math.abs(ticksPerSecond - lastCommandedVelocityTPS) > VELOCITY_TPS_EPSILON) {
+            motor.setVelocity(ticksPerSecond);
+            lastCommandedVelocityTPS = ticksPerSecond;
+        }
     }
-
     public double getMaxVelocityRPM() {
         if (Double.isNaN(maxVelocityRPM)) {
             maxVelocityRPM = motor.getMotorType().getMaxRPM();
         }
         return maxVelocityRPM;
     }
-
     public void setVelocityFractional(double fraction) {
-        if (mode == Mode.VELOCITY_BASED)
+        requireMode(Mode.VELOCITY_BASED);
+        if (Double.isNaN(lastCommandedPower) || Math.abs(fraction - lastCommandedPower) > POWER_EPSILON) {
             motor.setPower(fraction);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+            lastCommandedPower = fraction;
+        }
     }
-
     public double getVelocity() {
         return motor.getVelocity();
     }
-
     public double getVelocityRPM() {
-        return DPStoRPM(motor.getVelocity(AngleUnit.DEGREES));
+        return (motor.getVelocity() / ticksPerRev) * 60.0;
     }
-
     public void setVelocityPIDFCoefficients(double p, double i, double d, double f) {
-        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED)
+        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED) {
             motor.setVelocityPIDFCoefficients(p, i, d, f);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+        } else {
+            throw new IllegalStateException("Invalid Mode for operation: " + mode);
+        }
     }
-
     public void setVelocityPIDFCoefficients(PIDFCoefficients pidfCoefficients) {
-        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED)
+        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED) {
             motor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidfCoefficients);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+        } else {
+            throw new IllegalStateException("Invalid Mode for operation: " + mode);
+        }
     }
-
     public PIDFCoefficients getVelocityPIDFCoefficients() {
-        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED)
+        if (mode == Mode.VELOCITY_BASED || mode == Mode.POSITION_BASED) {
             return motor.getPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        else
-            return null;
+        }
+        return null;
     }
-
     public void setPositionPCoefficient(double p) {
-        if (mode == Mode.POSITION_BASED)
-            motor.setPositionPIDFCoefficients(p);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+        requireMode(Mode.POSITION_BASED);
+        motor.setPositionPIDFCoefficients(p);
     }
-
     public double getPositionPCoefficient() {
-        if (mode == Mode.POSITION_BASED)
-            return motor.getPIDFCoefficients(DcMotorEx.RunMode.RUN_TO_POSITION).p;
-        else
-            return Double.NaN;
-    }
-
-    public void setTargetPositionTolerance(int tolerance) {
-        if (mode == Mode.POSITION_BASED)
-            motor.setTargetPositionTolerance(tolerance);
-        else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
-    }
-
-    public void setTargetPositionTolerance(double tolerance, @NonNull AngleUnit unit) {
         if (mode == Mode.POSITION_BASED) {
-            int ticks = degToTicks(unit.getUnnormalized().toDegrees(tolerance));
-            motor.setTargetPositionTolerance(ticks);
-        } else
-            throw new IllegalStateException("Invalid Mode for operation: " + mode.toString());
+            return motor.getPIDFCoefficients(DcMotorEx.RunMode.RUN_TO_POSITION).p;
+        }
+        return Double.NaN;
     }
-
+    public void setTargetPositionTolerance(int tolerance) {
+        requireMode(Mode.POSITION_BASED);
+        motor.setTargetPositionTolerance(tolerance);
+    }
+    public void setTargetPositionTolerance(double tolerance, @NonNull AngleUnit unit) {
+        setTargetPositionTolerance(degToTicks(unit.getUnnormalized().toDegrees(tolerance)));
+    }
     public double getTargetPositionTolerance() {
-        if (mode == Mode.POSITION_BASED)
+        if (mode == Mode.POSITION_BASED) {
             return motor.getTargetPositionTolerance();
-        else
-            return Double.NaN;
+        }
+        return Double.NaN;
     }
-
     public double getTargetPositionTolerance(@NonNull AngleUnit unit) {
         if (mode == Mode.POSITION_BASED) {
             int ticks = motor.getTargetPositionTolerance();
             return unit.getUnnormalized().fromDegrees(ticksToDeg(ticks));
-        } else
-            return Double.NaN;
+        }
+        return Double.NaN;
     }
-
     public double getCurrent(CurrentUnit unit) {
         return motor.getCurrent(unit);
     }
-
-
     public void adjustMotorInformation(MotorInformation motorInfo) {
         motorInfo.adjustMotor(motor);
+        refreshMotorSpecs();
     }
-
-    public void setZeroPowerBehavior(ZeroPowerBehavior zeroPowerBehavior) {
-        zeroPowerBehavior.applyTo(motor);
-    }
-
-    public ZeroPowerBehavior getZeroPowerBehavior() {
-        return ZeroPowerBehavior.pullFrom(motor);
-    }
-
-
-
-
     public double ticksToDeg(double ticks) {
-        return ticks/getTicksPerDeg();
+        return ticks / ticksPerDeg;
     }
-
     public int degToTicks(double degrees) {
-        return (int) (degrees*getTicksPerDeg());
+        return (int) Math.round(degrees * ticksPerDeg);
     }
-
     public double getTicksPerRev() {
-        return motor.getMotorType().getTicksPerRev();
+        return ticksPerRev;
     }
-
     public double getTicksPerDeg() {
-        return getTicksPerRev() / 360.0;
+        return ticksPerDeg;
     }
-
     public double DPStoRPM(double dps) {
-        return dps/6.0;
+        return dps / 6.0;
     }
-
     public double RPMtoDPS(double rpm) {
-        return rpm*6.0;
+        return rpm * 6.0;
     }
-
+    private void requireMode(Mode expected) {
+        if (this.mode != expected) {
+            throw new IllegalStateException("Invalid Mode for operation: " + this.mode);
+        }
+    }
 }
+
